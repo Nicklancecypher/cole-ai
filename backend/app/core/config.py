@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
     owner_api_token: SecretStr
+    database_path: Path = BACKEND_DIR / "data" / "cole_ai.db"
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
