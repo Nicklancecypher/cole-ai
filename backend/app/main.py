@@ -1,8 +1,10 @@
 ﻿from fastapi import Depends, FastAPI
 
 from app.contacts.router import router as contacts_router
-from app.core.security import verify_owner_token
 from app.priorities.router import router as priorities_router
+from app.personality.router import router as personality_router
+
+from app.core.security import verify_owner_token
 
 
 app = FastAPI(
@@ -11,8 +13,10 @@ app = FastAPI(
     version="0.1.0",
 )
 
+
 app.include_router(contacts_router)
 app.include_router(priorities_router)
+app.include_router(personality_router)
 
 
 @app.get("/health")
