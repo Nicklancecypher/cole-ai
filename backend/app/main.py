@@ -1,17 +1,18 @@
-﻿
-from fastapi import Depends, FastAPI
+﻿from fastapi import Depends, FastAPI
 
 from app.contacts.router import router as contacts_router
 from app.core.security import verify_owner_token
+from app.priorities.router import router as priorities_router
 
 
 app = FastAPI(
     title="COLE AI",
-    description="Personal Communication Intelligence System",
+    description="Personal Intelligence and Communication System",
     version="0.1.0",
 )
 
 app.include_router(contacts_router)
+app.include_router(priorities_router)
 
 
 @app.get("/health")
