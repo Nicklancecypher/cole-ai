@@ -82,6 +82,27 @@ def get_contact(contact_id: str) -> dict | None:
     finally:
         connection.close()
 
+def get_contact_by_phone_number(phone_number: str) -> dict | None:
+    normalized_number = "".join(
+        character for character in phone_number
+        if character.isdigit()
+    )
+
+    connection = get_connection()
+
+    try:
+        row = connection.execute(
+            """
+            SELECT * FROM contacts
+            WHERE REPLACE(phone_number, '+', '') = ?
+            """,
+            (normalized_number,),
+        ).fetchone()
+
+        return dict(row) if row else None
+    finally:
+        connection.close()
+
 
 def list_contacts() -> list[dict]:
     connection = get_connection()

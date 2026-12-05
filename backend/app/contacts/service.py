@@ -41,6 +41,14 @@ def retrieve_contact(contact_id: str) -> ContactResponse:
 
     return ContactResponse(**row)
 
+def retrieve_contact_by_phone_number(phone_number: str) -> ContactResponse | None:
+    row = repository.get_contact_by_phone_number(phone_number)
+
+    if row is None:
+        return None
+
+    return ContactResponse(**row)
+
 
 def retrieve_contacts() -> list[ContactResponse]:
     return [
