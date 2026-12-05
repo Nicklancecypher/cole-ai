@@ -1,3 +1,4 @@
+
 from pathlib import Path
 
 from pydantic import SecretStr
@@ -12,6 +13,10 @@ class Settings(BaseSettings):
 
     owner_api_token: SecretStr
     database_path: Path = BACKEND_DIR / "data" / "cole_ai.db"
+
+    # WhatsApp Cloud API webhook configuration.
+    whatsapp_verify_token: SecretStr | None = None
+    whatsapp_app_secret: SecretStr | None = None
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
