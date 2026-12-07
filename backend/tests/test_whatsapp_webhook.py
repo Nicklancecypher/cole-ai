@@ -8,13 +8,14 @@ from pydantic import SecretStr
 
 from app.core.config import settings
 from app.main import app
+from app.whatsapp import service as whatsapp_service
 
 
 TEST_APP_SECRET = "test-meta-app-secret"
 
 
 @pytest.fixture
-def client(monkeypatch):
+def client(monkeypatch, tmp_path):
     monkeypatch.setattr(
         settings,
         "whatsapp_verify_token",
@@ -24,6 +25,11 @@ def client(monkeypatch):
         settings,
         "whatsapp_app_secret",
         SecretStr(TEST_APP_SECRET),
+    )
+    monkeypatch.setattr(
+        settings,
+        "database_path",
+        tmp_path / "whatsapp_test.db",
     )
 
     with TestClient(app) as test_client:
@@ -129,9 +135,11 @@ def test_valid_webhook_signature_is_accepted(client):
 
     assert response.status_code == 200
     assert response.json() == {
-    "status": "accepted",
-    "message_count": 0,
-}
+        "status": "accepted",
+        "message_count": 0,
+        "created_count": 0,
+        "duplicate_count": 0,
+    }
 
 
 def test_invalid_webhook_signature_is_rejected(client):
@@ -191,6 +199,7 @@ def test_missing_app_secret_fails_closed(client, monkeypatch):
     assert response.status_code == 503
 
 
+
 def test_valid_text_message_is_normalized(client):
     payload = (
         b'{"object":"whatsapp_business_account","entry":['
@@ -215,6 +224,8 @@ def test_valid_text_message_is_normalized(client):
     assert response.json() == {
         "status": "accepted",
         "message_count": 1,
+        "created_count": 1,
+        "duplicate_count": 0,
     }
 
 
@@ -286,3 +297,79 @@ def test_malformed_message_is_rejected(client):
     )
 
     assert response.status_code == 400
+
+
+def test_duplicate_webhook_delivery_is_not_persisted_twice(client):
+    payload = (
+        b'{"object":"whatsapp_business_account","entry":['
+        b'{"changes":[{"value":{'
+        b'"metadata":{"phone_number_id":"123456789"},'
+        b'"messages":[{'
+        b'"id":"wamid.duplicate123",'
+        b'"from":"254712345678",'
+        b'"timestamp":"1796450000",'
+        b'"type":"text",'
+        b'"text":{"body":"Hello COLE AI"}'
+        b'}]}}]}]}'
+    )
+
+    headers = {
+        "X-Hub-Signature-256": create_signature(payload),
+    }
+
+    first_response = client.post(
+        "/webhooks/whatsapp",
+        content=payload,
+        headers=headers,
+    )
+
+    second_response = client.post(
+        "/webhooks/whatsapp",
+        content=payload,
+        headers=headers,
+    )
+
+    assert first_response.status_code == 200
+    assert first_response.json()["created_count"] == 1
+    assert first_response.json()["duplicate_count"] == 0
+
+    assert second_response.status_code == 200
+    assert second_response.json()["created_count"] == 0
+    assert second_response.json()["duplicate_count"] == 1
+
+
+def test_invalid_signature_never_processes_messages(
+    client,
+    monkeypatch,
+):
+    def unexpected_processing(message):
+        raise AssertionError(
+            "Message processing must not run for invalid signatures."
+        )
+
+    monkeypatch.setattr(
+        whatsapp_service,
+        "process_incoming_message",
+        unexpected_processing,
+    )
+
+    payload = (
+        b'{"object":"whatsapp_business_account","entry":['
+        b'{"changes":[{"value":{"messages":[{'
+        b'"id":"wamid.unauthorized123",'
+        b'"from":"254712345678",'
+        b'"timestamp":"1796450000",'
+        b'"type":"text",'
+        b'"text":{"body":"Unauthorized"}'
+        b'}]}}]}]}'
+    )
+
+    response = client.post(
+        "/webhooks/whatsapp",
+        content=payload,
+        headers={
+            "X-Hub-Signature-256": "sha256=" + ("0" * 64),
+        },
+    )
+
+    assert response.status_code == 401

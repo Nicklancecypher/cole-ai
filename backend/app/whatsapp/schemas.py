@@ -36,3 +36,28 @@ class IncomingMessageDecision(BaseModel):
 
     # M05 does not authorize outbound execution.
     outbound_execution_authorized: Literal[False] = False
+
+
+class IncomingMessageProcessingResult(BaseModel):
+    """Result of processing and persisting an incoming message."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    message_id: str
+    event_created: bool
+    duplicate: bool
+
+    contact_id: str | None = None
+    relationship: RelationshipType
+    engagement_allowed: bool
+    relationship_automatic_response_allowed: bool
+    owner_review_required: bool
+
+    processing_outcome: Literal[
+        "accepted",
+        "review_required",
+        "engagement_blocked",
+    ]
+
+    # This remains false throughout M05.
+    outbound_execution_authorized: Literal[False] = False

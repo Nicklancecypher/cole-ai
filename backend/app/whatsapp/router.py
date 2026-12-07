@@ -8,8 +8,8 @@ from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import PlainTextResponse
 
 from app.core.config import settings
+from app.whatsapp import service as whatsapp_service
 from app.whatsapp.normalization import normalize_whatsapp_payload
-
 
 router = APIRouter(
     prefix="/webhooks/whatsapp",
@@ -112,9 +112,24 @@ async def receive_whatsapp_webhook(request: Request):
             detail="Invalid WhatsApp webhook structure.",
         ) from None
 
-    # Message content is deliberately not returned or logged.
-    # Persistence and contact resolution come in later stages.
+    # Process and persist each message.
+    # Raw message content is never returned or logged.
+    results = [
+        whatsapp_service.process_incoming_message(message)
+        for message in messages
+    ]
+
+    created_count = sum(
+        result.event_created for result in results
+    )
+
+    duplicate_count = sum(
+        result.duplicate for result in results
+    )
+
     return {
         "status": "accepted",
         "message_count": len(messages),
+        "created_count": created_count,
+        "duplicate_count": duplicate_count,
     }
