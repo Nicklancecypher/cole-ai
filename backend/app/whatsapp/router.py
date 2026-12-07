@@ -112,7 +112,7 @@ async def receive_whatsapp_webhook(request: Request):
     async for chunk in request.stream():
         if len(body) + len(chunk) > MAX_WEBHOOK_BODY_BYTES:
             raise HTTPException(
-                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
                 detail="Webhook payload exceeds the permitted size.",
             )
 

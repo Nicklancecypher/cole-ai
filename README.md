@@ -4,26 +4,155 @@ Personal Communication Intelligence System.
 
 ## Vision
 
-COLE AI is a controlled personal communication intelligence
-platform designed to understand communication context,
-prioritize incoming messages, and assist with appropriate
-responses.
+COLE AI is an owner-controlled personal communication intelligence platform designed to understand communication context, prioritize incoming messages, support decision-making, and assist with appropriate responses.
+
+Its operating philosophy:
+
+**Intelligence → Decisions → Execution → Evidence → Improvement**
+
+The owner retains authority over sensitive decisions, relationships, commitments, and execution.
 
 ## Current Development Stage
 
-M01 — Foundation
+**M05 — WhatsApp Integration: implementation complete; final documentation and repository closure pending.**
 
 ## Technology Stack
 
 - Python
 - FastAPI
-- Uvicorn
+- Pydantic
+- SQLite
 - Pytest
 - HTTPX
+- Official WhatsApp Business Platform / Cloud API integration architecture
+
+## Core Capabilities
+
+### Relationship Intelligence
+- Contact and relationship classification.
+- Owner-controlled contact management.
+- Deterministic relationship policies.
+- No Contact restrictions.
+
+### Priority Intelligence
+- Message prioritization.
+- Relationship-aware decision support.
+
+### Personality Intelligence
+- Architect
+- Companion
+- Community
+- Negotiator
+- Banter
+- Chaos
+- Gatekeeper
+
+Personality profiles do not override security or relationship policies.
+
+### WhatsApp Integration
+- Meta webhook verification.
+- Webhook signature validation.
+- Incoming message normalization.
+- Contact lookup and relationship evaluation.
+- Duplicate message detection.
+- Persistent message-event metadata.
+- Conservative handling of unknown senders.
+- Protection against oversized webhook payloads.
+
+**Current integration boundary:**
+- Incoming messages are processed.
+- Status notifications are acknowledged but not tracked.
+- Valid callbacks without incoming messages do not trigger message processing.
+- Raw message text is not persisted by the current event repository.
+- Outbound WhatsApp messages are not sent.
+- Automatic execution is not authorized by the WhatsApp processing layer.
+
+## Security Principles
+
+- Owner authority and authentication.
+- Least-privilege access.
+- Deterministic policy enforcement.
+- No automatic trust of unknown senders.
+- No Contact restrictions cannot be bypassed by personality or AI decisions.
+- Approval and execution must remain separate.
+- Secrets must not be committed to source control.
+- External message content must never override system policies.
+
+## Project Structure
+
+```text
+cole-ai/
+├── backend/
+│   ├── app/
+│   │   ├── contacts/
+│   │   ├── intelligence/
+│   │   ├── personality/
+│   │   ├── whatsapp/
+│   │   └── ...
+│   ├── tests/
+│   └── data/
+├── .gitignore
+└── README.md
+```
+
+The local database directory is excluded from Git.
 
 ## Backend Setup
 
-Navigate into the backend directory:
+From the repository root:
 
 ```powershell
+.\.venv\Scripts\Activate.ps1
 cd backend
+```
+
+Install dependencies if necessary:
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+Run the test suite:
+
+```powershell
+python -m pytest -q
+```
+
+Run the development server:
+
+```powershell
+uvicorn app.main:app --reload
+```
+
+The API documentation is available at:
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+## Development Roadmap
+
+| Milestone | Description | Status |
+|---|---|---|
+| M01 | Backend Foundation | Complete |
+| M02 | Relationship Intelligence | Complete |
+| M02.2 | Contact Management and Owner Security | Complete |
+| M03 | Priority Intelligence | Complete |
+| M04 | Personality and Response Intelligence | Complete |
+| M05 | WhatsApp Integration | Final closure complete |
+| M06 | Human Approval Engine | Next |
+| M07 | Control Centre | Planned |
+| M08 | Security Hardening and Deployment | Planned |
+
+## Development Philosophy
+
+COLE AI is being developed incrementally, with emphasis on:
+
+- Explicit engineering decisions.
+- Modular architecture.
+- Comprehensive automated tests.
+- Security before autonomy.
+- Evidence-based execution.
+- Human authority over consequential actions.
+
+This is an actively developed system. Features not yet implemented must not be represented as operational.
