@@ -16,6 +16,8 @@ router = APIRouter(
     tags=["WhatsApp Webhooks"],
 )
 
+MAX_WEBHOOK_BODY_BYTES = 1024 * 1024
+
 
 @router.get("", response_class=PlainTextResponse)
 def verify_whatsapp_webhook(
@@ -58,7 +60,7 @@ def verify_whatsapp_webhook(
 
 @router.post("")
 async def receive_whatsapp_webhook(request: Request):
-    """Authenticate and normalize an incoming Meta webhook."""
+    """Authenticate, validate and process an incoming Meta webhook."""
 
     app_secret = settings.whatsapp_app_secret
 
@@ -80,7 +82,43 @@ async def receive_whatsapp_webhook(request: Request):
             detail="Invalid webhook signature.",
         )
 
-    raw_body = await request.body()
+    content_length = request.headers.get("Content-Length")
+
+    if content_length is not None:
+        try:
+            declared_size = int(content_length)
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid Content-Length header.",
+            ) from None
+
+        if declared_size < 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid Content-Length header.",
+            )
+
+        if declared_size > MAX_WEBHOOK_BODY_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail="Webhook payload exceeds the permitted size.",
+            )
+
+    # Enforce the limit while streaming, including requests without
+    # a Content-Length header.
+    body = bytearray()
+
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_WEBHOOK_BODY_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="Webhook payload exceeds the permitted size.",
+            )
+
+        body.extend(chunk)
+
+    raw_body = bytes(body)
 
     expected_digest = hmac.new(
         app_secret.get_secret_value().encode("utf-8"),
@@ -104,6 +142,15 @@ async def receive_whatsapp_webhook(request: Request):
             detail="Invalid webhook JSON payload.",
         ) from None
 
+    if (
+        not isinstance(payload, dict)
+        or payload.get("object") != "whatsapp_business_account"
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Unexpected webhook object.",
+        )
+
     try:
         messages = normalize_whatsapp_payload(payload)
     except ValueError:
@@ -112,8 +159,8 @@ async def receive_whatsapp_webhook(request: Request):
             detail="Invalid WhatsApp webhook structure.",
         ) from None
 
-    # Process and persist each message.
-    # Raw message content is never returned or logged.
+    # Persistence failures intentionally propagate as server errors.
+    # Meta must be able to retry an event that was not safely persisted.
     results = [
         whatsapp_service.process_incoming_message(message)
         for message in messages

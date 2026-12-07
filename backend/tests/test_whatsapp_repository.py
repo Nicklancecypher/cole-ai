@@ -133,3 +133,22 @@ def test_concurrent_duplicate_deliveries_create_only_one_event(
 
     assert event is not None
     assert event["message_id"] == "wamid.test123"
+
+
+def test_non_duplicate_integrity_errors_are_not_ignored(
+    tmp_path,
+    monkeypatch,
+):
+    import sqlite3
+
+    configure_test_database(tmp_path, monkeypatch)
+
+    with pytest.raises(sqlite3.IntegrityError):
+        create_message_event(
+            **sample_event(processing_outcome="invalid_outcome")
+        )
+
+    # A failed insert must not prevent a later valid insert.
+    inserted = create_message_event(**sample_event())
+
+    assert inserted is True

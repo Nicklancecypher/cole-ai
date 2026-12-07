@@ -373,3 +373,71 @@ def test_invalid_signature_never_processes_messages(
     )
 
     assert response.status_code == 401
+
+
+def test_oversized_webhook_body_is_rejected(client):
+    from app.whatsapp.router import MAX_WEBHOOK_BODY_BYTES
+
+    payload = b"x" * (MAX_WEBHOOK_BODY_BYTES + 1)
+
+    response = client.post(
+        "/webhooks/whatsapp",
+        content=payload,
+        headers={
+            "X-Hub-Signature-256": create_signature(payload),
+        },
+    )
+
+    assert response.status_code == 413
+
+
+def test_unexpected_webhook_object_is_rejected(client):
+    payload = b'{"object":"unexpected_object","entry":[]}'
+
+    response = client.post(
+        "/webhooks/whatsapp",
+        content=payload,
+        headers={
+            "X-Hub-Signature-256": create_signature(payload),
+        },
+    )
+
+    assert response.status_code == 400
+
+
+def test_database_failure_is_not_acknowledged_as_success(
+    client,
+    monkeypatch,
+):
+    import sqlite3
+
+    def fail_processing(_message):
+        raise sqlite3.OperationalError("Simulated database failure")
+
+    monkeypatch.setattr(
+        whatsapp_service,
+        "process_incoming_message",
+        fail_processing,
+    )
+
+    payload = (
+        b'{"object":"whatsapp_business_account","entry":['
+        b'{"changes":[{"value":{"messages":[{'
+        b'"id":"wamid.databasefailure123",'
+        b'"from":"254712345678",'
+        b'"timestamp":"1796450000",'
+        b'"type":"text",'
+        b'"text":{"body":"Database failure test"}'
+        b'}]}}]}]}'
+    )
+
+    with TestClient(app, raise_server_exceptions=False) as failing_client:
+        response = failing_client.post(
+            "/webhooks/whatsapp",
+            content=payload,
+            headers={
+                "X-Hub-Signature-256": create_signature(payload),
+            },
+        )
+
+    assert response.status_code == 500

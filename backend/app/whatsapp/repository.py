@@ -75,7 +75,7 @@ def create_message_event(
     try:
         cursor = connection.execute(
             """
-            INSERT OR IGNORE INTO whatsapp_message_events (
+            INSERT INTO whatsapp_message_events (
                 message_id,
                 sender_id,
                 timestamp,
@@ -92,6 +92,7 @@ def create_message_event(
                 created_at
             )
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(message_id) DO NOTHING
             """,
             (
                 message_id,
