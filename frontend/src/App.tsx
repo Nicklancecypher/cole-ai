@@ -1,0 +1,441 @@
+﻿import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react"
+import {
+  Activity,
+  ArrowUpRight,
+  Bot,
+  CheckCircle2,
+  CircleAlert,
+  Clock3,
+  Fingerprint,
+  LayoutDashboard,
+  LockKeyhole,
+  LogOut,
+  MessageSquare,
+  Network,
+  RefreshCw,
+  ShieldCheck,
+  Users,
+  Workflow,
+} from "lucide-react"
+
+import {
+  api,
+  ApiError,
+  type ApprovalListResponse,
+  type Contact,
+  type HealthResponse,
+} from "./api"
+
+import "./App.css"
+import ApprovalCentre from "./ApprovalCentre"
+
+type DashboardData = {
+  approvals: ApprovalListResponse
+  contacts: Contact[]
+}
+
+function App() {
+  const [token, setToken] = useState("")
+  const [authenticated, setAuthenticated] = useState(false)
+  const [loginToken, setLoginToken] = useState("")
+  const [loginError, setLoginError] = useState("")
+  const [loginLoading, setLoginLoading] = useState(false)
+
+  const [health, setHealth] = useState<HealthResponse | null>(null)
+  const [dashboard, setDashboard] = useState<DashboardData | null>(null)
+  const [dashboardError, setDashboardError] = useState("")
+  const [loading, setLoading] = useState(false)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [activeSection, setActiveSection] = useState<"overview" | "approvals">("overview")
+
+
+
+  const loadDashboard = useCallback(async (ownerToken: string) => {
+    setLoading(true)
+    setDashboardError("")
+
+    try {
+      const [approvals, contacts] = await Promise.all([
+        api.approvals(ownerToken),
+        api.contacts(ownerToken),
+      ])
+
+      setDashboard({ approvals, contacts })
+      setLastUpdated(new Date())
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        setAuthenticated(false)
+        setToken("")
+        setDashboard(null)
+        setDashboardError("Your owner session is no longer valid. Please sign in again.")
+      } else {
+        setDashboardError(
+          error instanceof Error ? error.message : "Unable to load dashboard data.",
+        )
+      }
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+
+    api.health()
+      .then((result) => {
+        if (active) setHealth(result)
+      })
+      .catch(() => {
+        if (active) setHealth(null)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  async function handleLogin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setLoginError("")
+    setLoginLoading(true)
+
+    const candidate = loginToken.trim()
+
+    if (!candidate) {
+      setLoginError("Enter your owner API token.")
+      setLoginLoading(false)
+      return
+    }
+
+    try {
+      await api.verifyOwner(candidate)
+      setToken(candidate)
+      setAuthenticated(true)
+      setLoginToken("")
+      void loadDashboard(candidate)
+    } catch (error) {
+      setLoginError(
+        error instanceof Error ? error.message : "Authentication failed.",
+      )
+    } finally {
+      setLoginLoading(false)
+    }
+  }
+
+  function handleLogout() {
+    setAuthenticated(false)
+    setToken("")
+    setDashboard(null)
+    setLoginToken("")
+    setLoginError("")
+  }
+
+  const pendingApprovals =
+    dashboard?.approvals.approvals.filter((item) => item.status === "pending").length ?? 0
+
+  if (!authenticated) {
+    return (
+      <main className="login-screen">
+        <div className="login-card">
+          <div className="brand-mark">
+            <Bot size={30} strokeWidth={1.7} />
+          </div>
+
+          <div className="brand-name">COLE<span> AI</span></div>
+          <p className="login-eyebrow">PERSONAL INTELLIGENCE SYSTEM</p>
+
+          <div className="login-divider" />
+
+          <div className="login-heading">
+            <h1>Owner access</h1>
+            <p>Authenticate to access your private control centre.</p>
+          </div>
+
+          <form onSubmit={handleLogin} className="login-form">
+            <label htmlFor="owner-token">Owner API token</label>
+            <div className="token-input-wrap">
+              <LockKeyhole size={17} />
+              <input
+                id="owner-token"
+                type="password"
+                value={loginToken}
+                onChange={(event) => setLoginToken(event.target.value)}
+                placeholder="Enter your owner token"
+                autoComplete="off"
+                required
+              />
+            </div>
+
+            {loginError && (
+              <div className="form-error" role="alert">
+                <CircleAlert size={16} />
+                {loginError}
+              </div>
+            )}
+
+            <button className="primary-button login-button" disabled={loginLoading}>
+              {loginLoading ? "Verifying..." : "Authenticate"}
+              <ArrowUpRight size={17} />
+            </button>
+          </form>
+
+          <div className="login-security">
+            <ShieldCheck size={16} />
+            <span>Owner-controlled access · Session held in memory only</span>
+          </div>
+
+          <div className="login-footer">
+            <span className={`status-dot ${health ? "online" : "offline"}`} />
+            API {health ? "reachable" : "unavailable"}
+          </div>
+        </div>
+      </main>
+    )
+  }
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="sidebar-brand">
+          <div className="brand-mark small"><Bot size={23} /></div>
+          <div>
+            <div className="brand-name">COLE<span> AI</span></div>
+            <div className="brand-subtitle">CONTROL CENTRE</div>
+          </div>
+        </div>
+
+        <div className="nav-label">WORKSPACE</div>
+        <nav className="sidebar-nav" aria-label="Main navigation">
+          <button
+            className={`nav-item ${activeSection === "overview" ? "active" : ""}`}
+            onClick={() => setActiveSection("overview")}
+          >
+            <LayoutDashboard size={18} /> Overview
+          </button>
+          <button
+            className={`nav-item ${activeSection === "approvals" ? "active" : ""}`}
+            onClick={() => setActiveSection("approvals")}
+          >
+            <ShieldCheck size={18} /> Approval Centre
+          </button>
+          <div className="nav-item muted"><Users size={18} /> Contact Centre <span>M07</span></div>
+          <div className="nav-item muted"><Activity size={18} /> Priority Intelligence <span>M07</span></div>
+          <div className="nav-item muted"><MessageSquare size={18} /> Response Studio <span>M07</span></div>
+          <div className="nav-item muted"><Workflow size={18} /> Activity & Audit <span>M07</span></div>
+        </nav>
+
+        <div className="sidebar-bottom">
+          <div className="security-note">
+            <Fingerprint size={19} />
+            <div>
+              <strong>Owner authority</strong>
+              <span>Policies enforced by backend</span>
+            </div>
+          </div>
+          <button className="logout-button" onClick={handleLogout}>
+            <LogOut size={17} /> Sign out
+          </button>
+          <div className="sidebar-version">COLE AI · VERSION 0.1.0</div>
+        </div>
+      </aside>
+
+      <main className="main-content" id="overview">
+        <header className="topbar">
+          <div className="breadcrumb">Workspace <span>/</span> Overview</div>
+          <div className="topbar-right">
+            <div className="owner-indicator">
+              <span className="status-dot online" />
+              Owner authenticated
+            </div>
+            <div className="avatar">C</div>
+          </div>
+        </header>
+
+        <section className="page-content">
+          {activeSection === "overview" ? (
+            <>
+          <div className="page-heading">
+            <div>
+              <p className="section-kicker">PERSONAL INTELLIGENCE SYSTEM</p>
+              <h1>Command overview</h1>
+              <p className="page-description">
+                Your intelligence and operational control, in one place.
+              </p>
+            </div>
+            <button
+              className="secondary-button"
+              onClick={() => void loadDashboard(token)}
+              disabled={loading}
+            >
+              <RefreshCw size={16} className={loading ? "spin" : ""} />
+              Refresh
+            </button>
+          </div>
+
+          <section className="system-banner">
+            <div className="system-banner-icon"><Activity size={21} /></div>
+            <div className="system-banner-copy">
+              <strong>System connectivity</strong>
+              <span>
+                {health
+                  ? `${health.service} API · Version ${health.version}`
+                  : "Backend health could not be verified"}
+              </span>
+            </div>
+            <div className="system-banner-status">
+              <span className={`status-dot ${health ? "online" : "offline"}`} />
+              {health ? "Operational" : "Unavailable"}
+            </div>
+          </section>
+
+          <div className="section-title-row">
+            <div>
+              <h2>Operational snapshot</h2>
+              <p>Live figures retrieved from your backend.</p>
+            </div>
+            {lastUpdated && (
+              <span className="updated-label">
+                Updated {lastUpdated.toLocaleTimeString()}
+              </span>
+            )}
+          </div>
+
+          {dashboardError && (
+            <div className="dashboard-error" role="alert">
+              <CircleAlert size={17} /> {dashboardError}
+            </div>
+          )}
+
+          <section className="metric-grid">
+            <MetricCard
+              icon={<Clock3 size={19} />}
+              label="Pending approvals"
+              value={dashboard ? String(pendingApprovals) : "—"}
+              detail={dashboard ? "Awaiting owner decision" : "Awaiting data"}
+              accent="gold"
+            />
+            <MetricCard
+              icon={<ShieldCheck size={19} />}
+              label="Total approval records"
+              value={dashboard ? String(dashboard.approvals.total) : "—"}
+              detail="All recorded approval states"
+            />
+            <MetricCard
+              icon={<Users size={19} />}
+              label="Registered contacts"
+              value={dashboard ? String(dashboard.contacts.length) : "—"}
+              detail="Owner-managed contacts"
+            />
+            <MetricCard
+              icon={<Network size={19} />}
+              label="API connectivity"
+              value={health ? "Online" : "Offline"}
+              detail={health ? "Health endpoint responding" : "Connection unavailable"}
+              accent={health ? "green" : "red"}
+            />
+          </section>
+
+          <div className="content-grid">
+            <section className="panel">
+              <div className="panel-heading">
+                <div>
+                  <h2>Approval intelligence</h2>
+                  <p>Owner decisions remain the authority.</p>
+                </div>
+                <ShieldCheck size={20} />
+              </div>
+              <div className="panel-empty">
+                <div className="empty-icon"><CheckCircle2 size={22} /></div>
+                <strong>
+                  {dashboard
+                    ? pendingApprovals === 0
+                      ? "No pending approvals"
+                      : `${pendingApprovals} decision${pendingApprovals === 1 ? "" : "s"} awaiting review`
+                    : "Loading approval records"}
+                </strong>
+                <span>
+                  Approval management and payload review are the next implementation stage.
+                </span>
+              </div>
+            </section>
+
+            <section className="panel">
+              <div className="panel-heading">
+                <div>
+                  <h2>Intelligence status</h2>
+                  <p>Core system capabilities.</p>
+                </div>
+                <Bot size={20} />
+              </div>
+              <div className="capability-list">
+                <Capability name="Relationship intelligence" status="Available" />
+                <Capability name="Priority assessment" status="Available" />
+                <Capability name="Personality planning" status="Available" />
+                <Capability name="Human approval engine" status="Available" />
+                <Capability name="Automated execution" status="Disabled by design" />
+              </div>
+            </section>
+          </div>
+
+          <div className="principle-strip">
+            <div><span>01</span> Intelligence</div>
+            <ArrowUpRight size={15} />
+            <div><span>02</span> Decisions</div>
+            <ArrowUpRight size={15} />
+            <div><span>03</span> Execution</div>
+            <ArrowUpRight size={15} />
+            <div><span>04</span> Evidence</div>
+            <ArrowUpRight size={15} />
+            <div><span>05</span> Improvement</div>
+          </div>
+
+          <footer className="page-footer">
+            <span>COLE AI · BUILT FOR OWNER CONTROL</span>
+            <span>Intelligence does not override authority.</span>
+          </footer>
+            </>
+          ) : (
+            <ApprovalCentre token={token} />
+          )}
+        </section>
+      </main>
+    </div>
+  )
+}
+
+function MetricCard({
+  icon,
+  label,
+  value,
+  detail,
+  accent = "",
+}: {
+  icon: ReactNode
+  label: string
+  value: string
+  detail: string
+  accent?: string
+}) {
+  return (
+    <article className="metric-card">
+      <div className={`metric-icon ${accent}`}>{icon}</div>
+      <div className="metric-label">{label}</div>
+      <div className="metric-value">{value}</div>
+      <div className="metric-detail">{detail}</div>
+    </article>
+  )
+}
+
+function Capability({ name, status }: { name: string; status: string }) {
+  return (
+    <div className="capability-row">
+      <span>{name}</span>
+      <span className="capability-status">{status}</span>
+    </div>
+  )
+}
+
+export default App
+
+
+

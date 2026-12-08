@@ -1,0 +1,213 @@
+﻿
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000"
+).replace(/\/+$/, "")
+
+export interface HealthResponse {
+  status: string
+  service: string
+  version: string
+}
+
+export interface OwnerVerificationResponse {
+  authenticated: boolean
+  message: string
+}
+
+export type ApprovalStatus =
+  | "pending"
+  | "approved"
+  | "rejected"
+  | "cancelled"
+  | "expired"
+
+export interface Approval {
+  request_id: string
+  action_type: string
+  source: string
+  sensitivity: "routine" | "sensitive" | "high_impact" | "critical"
+  payload: Record<string, unknown>
+  payload_hash: string
+  status: ApprovalStatus
+  created_at: string
+  expires_at: string
+  decided_at: string | null
+  decision_reason: string | null
+  decision_actor: string | null
+  execution_authorized: false
+}
+
+export interface ApprovalListResponse {
+  approvals: Approval[]
+  total: number
+}
+
+export interface ApprovalAuditEvent {
+  event_id: string
+  approval_id: string
+  event_type: string
+  actor: string
+  occurred_at: string
+  details: Record<string, unknown>
+}
+
+export type RelationshipType =
+  | "inner_circle"
+  | "family"
+  | "professional"
+  | "collaborator"
+  | "friend"
+  | "acquaintance"
+  | "neighbour"
+  | "new_contact"
+  | "vip"
+  | "restricted"
+  | "no_contact"
+
+export interface Contact {
+  contact_id: string
+  display_name: string
+  phone_number: string
+  relationship: RelationshipType
+  owner_verified: boolean
+  created_at: string
+}
+
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = "ApiError"
+    this.status = status
+  }
+}
+
+async function request<T>(
+  path: string,
+  token?: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const headers = new Headers(options.headers)
+
+  if (options.body !== undefined) {
+    headers.set("Content-Type", "application/json")
+  }
+
+  if (token) {
+    headers.set("X-COLE-OWNER-TOKEN", token)
+  }
+
+  let response: Response
+
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers,
+    })
+  } catch {
+    throw new ApiError(
+      "Cannot reach the COLE AI backend. Check that the API server is running.",
+      0,
+    )
+  }
+
+  if (!response.ok) {
+    let message = `Request failed (${response.status}).`
+
+    try {
+      const body: { detail?: string } = await response.json()
+
+      if (body.detail) {
+        message = body.detail
+      }
+    } catch {
+      // Keep the HTTP status message if the response is not JSON.
+    }
+
+    throw new ApiError(message, response.status)
+  }
+
+  return response.json() as Promise<T>
+}
+
+export const api = {
+  health: () => request<HealthResponse>("/health"),
+
+  verifyOwner: (token: string) =>
+    request<OwnerVerificationResponse>("/owner/verify", token),
+
+   approvals: async (token: string): Promise<ApprovalListResponse> => {
+    const pageSize = 200
+
+    const firstPage = await request<ApprovalListResponse>(
+      `/approvals?limit=${pageSize}&offset=0`,
+      token,
+    )
+
+    const allApprovals: Approval[] = [...firstPage.approvals]
+    let offset = firstPage.approvals.length
+
+    while (offset < firstPage.total) {
+      const page = await request<ApprovalListResponse>(
+        `/approvals?limit=${pageSize}&offset=${offset}`,
+        token,
+      )
+
+      if (page.approvals.length === 0) {
+        break
+      }
+
+      allApprovals.push(...page.approvals)
+      offset += page.approvals.length
+    }
+
+    return {
+      approvals: allApprovals,
+      total: firstPage.total,
+    }
+  },  approvalAudit: (token: string, requestId: string) =>
+    request<ApprovalAuditEvent[]>(
+      `/approvals/${encodeURIComponent(requestId)}/audit`,
+      token,
+    ),
+
+  decideApproval: (
+    token: string,
+    requestId: string,
+    decision: "approved" | "rejected",
+    expectedPayloadHash: string,
+    reason: string,
+  ) =>
+    request<Approval>(
+      `/approvals/${encodeURIComponent(requestId)}/decision`,
+      token,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          decision,
+          expected_payload_hash: expectedPayloadHash,
+          reason: reason.trim() || null,
+        }),
+      },
+    ),
+
+  cancelApproval: (
+    token: string,
+    requestId: string,
+    reason: string,
+  ) =>
+    request<Approval>(
+      `/approvals/${encodeURIComponent(requestId)}/cancel`,
+      token,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          reason: reason.trim() || null,
+        }),
+      },
+    ),
+
+  contacts: (token: string) =>
+    request<Contact[]>("/contacts", token),
+}
