@@ -14,7 +14,7 @@ The owner retains authority over sensitive decisions, relationships, commitments
 
 ## Current Development Stage
 
-**M05 — WhatsApp Integration: implementation complete; final documentation and repository closure pending.**
+**M06 - Human Approval Engine: implementation and automated verification complete.**
 
 ## Technology Stack
 
@@ -66,6 +66,17 @@ Personality profiles do not override security or relationship policies.
 - Raw message text is not persisted by the current event repository.
 - Outbound WhatsApp messages are not sent.
 - Automatic execution is not authorized by the WhatsApp processing layer.
+
+### Human Approval Engine
+- Owner-authenticated approval endpoints.
+- Structured approval requests with action type, source, sensitivity, and payload.
+- Canonical JSON serialization and SHA-256 payload integrity verification.
+- Explicit approve and reject decisions tied to the reviewed payload hash.
+- Cancellation and expiration handling.
+- Append-only audit events protected by SQLite triggers.
+- Transaction-safe decision handling.
+
+**Execution boundary:** Approval records the owner's decision; it does not authorize or execute an action. Approval responses always return `execution_authorized: false`.
 
 ## Security Principles
 
@@ -139,9 +150,9 @@ http://127.0.0.1:8000/docs
 | M02.2 | Contact Management and Owner Security | Complete |
 | M03 | Priority Intelligence | Complete |
 | M04 | Personality and Response Intelligence | Complete |
-| M05 | WhatsApp Integration | Final closure complete |
-| M06 | Human Approval Engine | Next |
-| M07 | Control Centre | Planned |
+| M05 | WhatsApp Integration | Complete |
+| M06 | Human Approval Engine | Complete |
+| M07 | Control Centre | Next |
 | M08 | Security Hardening and Deployment | Planned |
 
 ## Development Philosophy
