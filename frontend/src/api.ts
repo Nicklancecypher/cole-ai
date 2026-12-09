@@ -73,6 +73,20 @@ export interface Contact {
   created_at: string
 }
 
+export interface ContactCreate {
+  display_name: string
+  phone_number: string
+}
+
+export interface ContactDecision {
+  contact_id: string
+  relationship: RelationshipType
+  engagement_allowed: boolean
+  automatic_response_allowed: boolean
+  owner_review_required: boolean
+  reason: string
+}
+
 export class ApiError extends Error {
   readonly status: number
 
@@ -137,7 +151,7 @@ export const api = {
   verifyOwner: (token: string) =>
     request<OwnerVerificationResponse>("/owner/verify", token),
 
-   approvals: async (token: string): Promise<ApprovalListResponse> => {
+  approvals: async (token: string): Promise<ApprovalListResponse> => {
     const pageSize = 200
 
     const firstPage = await request<ApprovalListResponse>(
@@ -166,7 +180,9 @@ export const api = {
       approvals: allApprovals,
       total: firstPage.total,
     }
-  },  approvalAudit: (token: string, requestId: string) =>
+  },
+
+  approvalAudit: (token: string, requestId: string) =>
     request<ApprovalAuditEvent[]>(
       `/approvals/${encodeURIComponent(requestId)}/audit`,
       token,
@@ -210,4 +226,36 @@ export const api = {
 
   contacts: (token: string) =>
     request<Contact[]>("/contacts", token),
+
+  contact: (token: string, contactId: string) =>
+    request<Contact>(
+      `/contacts/${encodeURIComponent(contactId)}`,
+      token,
+    ),
+
+  createContact: (token: string, data: ContactCreate) =>
+    request<Contact>("/contacts", token, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  classifyContact: (
+    token: string,
+    contactId: string,
+    relationship: RelationshipType,
+  ) =>
+    request<Contact>(
+      `/contacts/${encodeURIComponent(contactId)}/classification`,
+      token,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ relationship }),
+      },
+    ),
+
+  contactDecision: (token: string, contactId: string) =>
+    request<ContactDecision>(
+      `/contacts/${encodeURIComponent(contactId)}/decision`,
+      token,
+    ),
 }
