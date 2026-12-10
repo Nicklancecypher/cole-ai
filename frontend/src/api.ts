@@ -253,9 +253,76 @@ export const api = {
       },
     ),
 
-  contactDecision: (token: string, contactId: string) =>
+    contactDecision: (token: string, contactId: string) =>
     request<ContactDecision>(
       `/contacts/${encodeURIComponent(contactId)}/decision`,
       token,
     ),
+
+  assessPriority: (
+    token: string,
+    data: PriorityAssessmentRequest,
+  ) =>
+    request<PriorityAssessment>(
+      "/priorities/assessments",
+      token,
+      {
+        method: "POST",
+        body: JSON.stringify(data),
+      },
+    ),
+}
+
+export type PriorityLevel = "p0" | "p1" | "p2" | "p3"
+
+export type SensitivityLevel =
+  | "normal"
+  | "personal"
+  | "legal"
+  | "financial"
+  | "safety"
+  | "security"
+
+export interface PriorityAssessmentRequest {
+  item_id: string
+  summary: string
+  urgency: number
+  importance: number
+  consequence: number
+  deadline_at: string | null
+  sensitivity: SensitivityLevel
+  source_reliability: number
+  evidence: string[]
+  contact_id: string | null
+}
+
+export interface PriorityFactor {
+  name: string
+  value: number
+  weight: number
+  contribution: number
+  explanation: string
+}
+
+export interface PriorityAssessment {
+  assessment_id: string
+  item_id: string
+  summary: string
+  priority: PriorityLevel
+  score: number
+  confidence: number
+  confidence_explanation: string
+  sensitivity: SensitivityLevel
+  assessed_at: string
+  deadline_status: string
+  factors: PriorityFactor[]
+  reasoning: string[]
+  escalation_recommended: boolean
+  escalation_reasons: string[]
+  owner_review_required: boolean
+  contact_id: string | null
+  relationship: RelationshipType | null
+  engagement_allowed: boolean | null
+  automatic_response_allowed: boolean | null
+  policy_version: string
 }

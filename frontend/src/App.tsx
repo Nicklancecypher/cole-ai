@@ -30,13 +30,14 @@ import {
 import "./App.css"
 import ApprovalCentre from "./ApprovalCentre"
 import ContactCentre from "./ContactCentre"
+import PriorityCentre from "./PriorityCentre"
 
 type DashboardData = {
   approvals: ApprovalListResponse
   contacts: Contact[]
 }
 
-type ActiveSection = "overview" | "approvals" | "contacts"
+type ActiveSection = "overview" | "approvals" | "contacts" | "priorities"
 
 function App() {
   const [token, setToken] = useState("")
@@ -147,6 +148,7 @@ function App() {
     overview: "Overview",
     approvals: "Approval Centre",
     contacts: "Contact Centre",
+    priorities: "Priority Centre",
   }
 
   if (!authenticated) {
@@ -255,10 +257,13 @@ function App() {
             Contact Centre
           </button>
 
-          <div className="nav-item muted">
+          <button
+            className={`nav-item ${activeSection === "priorities" ? "active" : ""}`}
+            onClick={() => setActiveSection("priorities")}
+          >
             <Activity size={18} />
-            Priority Intelligence <span>M07</span>
-          </div>
+            Priority Centre
+          </button>
           <div className="nav-item muted">
             <MessageSquare size={18} />
             Response Studio <span>M07</span>
@@ -482,11 +487,13 @@ function App() {
             </>
           ) : activeSection === "approvals" ? (
             <ApprovalCentre token={token} />
-          ) : (
+          ) : activeSection === "contacts" ? (
             <ContactCentre
               token={token}
               onContactsChanged={() => void loadDashboard(token)}
             />
+          ) : (
+            <PriorityCentre token={token} />
           )}
         </section>
       </main>
