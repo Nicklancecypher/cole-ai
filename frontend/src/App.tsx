@@ -31,13 +31,14 @@ import "./App.css"
 import ApprovalCentre from "./ApprovalCentre"
 import ContactCentre from "./ContactCentre"
 import PriorityCentre from "./PriorityCentre"
+import ActivityAuditCentre from "./ActivityAuditCentre"
 
 type DashboardData = {
   approvals: ApprovalListResponse
   contacts: Contact[]
 }
 
-type ActiveSection = "overview" | "approvals" | "contacts" | "priorities"
+type ActiveSection = "overview" | "approvals" | "contacts" | "priorities" | "activity"
 
 function App() {
   const [token, setToken] = useState("")
@@ -149,6 +150,7 @@ function App() {
     approvals: "Approval Centre",
     contacts: "Contact Centre",
     priorities: "Priority Centre",
+    activity: "Activity & Audit Centre",
   }
 
   if (!authenticated) {
@@ -268,10 +270,14 @@ function App() {
             <MessageSquare size={18} />
             Response Studio <span>M07</span>
           </div>
-          <div className="nav-item muted">
+          <button
+            className={`nav-item ${activeSection === "activity" ? "active" : ""}`}
+            onClick={() => setActiveSection("activity")}
+            type="button"
+          >
             <Workflow size={18} />
-            Activity &amp; Audit <span>M07</span>
-          </div>
+            Activity &amp; Audit
+          </button>
         </nav>
 
         <div className="sidebar-bottom">
@@ -492,8 +498,10 @@ function App() {
               token={token}
               onContactsChanged={() => void loadDashboard(token)}
             />
-          ) : (
+          ) : activeSection === "priorities" ? (
             <PriorityCentre token={token} />
+          ) : (
+            <ActivityAuditCentre token={token} />
           )}
         </section>
       </main>

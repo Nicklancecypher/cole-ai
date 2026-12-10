@@ -6,6 +6,7 @@ from app.priorities.router import router as priorities_router
 from app.personality.router import router as personality_router
 from app.whatsapp.router import router as whatsapp_router
 from app.approvals.router import router as approvals_router
+from app.activity.router import router as activity_router
 from app.core.security import verify_owner_token
 
 
@@ -34,6 +35,7 @@ app.include_router(priorities_router)
 app.include_router(personality_router)
 app.include_router(whatsapp_router)
 app.include_router(approvals_router)
+app.include_router(activity_router)
 
 
 @app.get("/health")

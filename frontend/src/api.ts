@@ -64,6 +64,34 @@ export type RelationshipType =
   | "restricted"
   | "no_contact"
 
+export type ActivitySource = "all" | "approvals" | "whatsapp"
+
+export interface ActivityEvent {
+  event_id: string
+  source: "approvals" | "whatsapp"
+  event_type: string
+  occurred_at: string
+  recorded_at: string
+  actor: string
+  summary: string
+  status: string | null
+  reference_id: string | null
+  execution_authorized: false
+}
+
+export interface ActivityListResponse {
+  events: ActivityEvent[]
+  total: number
+  limit: number
+  offset: number
+}
+
+export interface ActivityQuery {
+  source: ActivitySource
+  event_type?: string
+  limit: number
+  offset: number
+}
 export interface Contact {
   contact_id: string
   display_name: string
@@ -224,6 +252,22 @@ export const api = {
       },
     ),
 
+  activity: (token: string, query: ActivityQuery) => {
+    const params = new URLSearchParams({
+      source: query.source,
+      limit: String(query.limit),
+      offset: String(query.offset),
+    })
+
+    if (query.event_type) {
+      params.set("event_type", query.event_type)
+    }
+
+    return request<ActivityListResponse>(
+      `/activity?${params.toString()}`,
+      token,
+    )
+  },
   contacts: (token: string) =>
     request<Contact[]>("/contacts", token),
 
