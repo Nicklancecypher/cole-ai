@@ -1,4 +1,4 @@
-# COLE AI
+﻿# COLE AI
 
 Personal Communication Intelligence System.
 
@@ -129,6 +129,36 @@ cole-ai/
 
 The local database directory is excluded from Git.
 
+
+## Local Environment Configuration
+
+The backend requires an owner authentication token before the application can start.
+
+From the `backend` directory, create your local environment file:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Generate a secure random token:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Set the generated value in `backend/.env`:
+
+```text
+COLE_OWNER_API_TOKEN=your-generated-token
+```
+
+The owner token must contain at least 32 characters. The example placeholder is rejected by application configuration validation.
+
+Keep `.env` private. It must never be committed to source control or shared publicly. The repository's `.gitignore` excludes local environment files.
+
+WhatsApp webhook configuration is optional during local development. Configure the relevant credentials before enabling the corresponding Meta webhook integration.
+
+
 ## Backend Setup
 
 From the repository root:
@@ -153,7 +183,7 @@ python -m pytest -q
 Run the development server:
 
 ```powershell
-uvicorn app.main:app --reload
+python -m uvicorn app.main:app --reload
 ```
 
 The API documentation is available at:
