@@ -1,4 +1,4 @@
-﻿from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -8,6 +8,7 @@ from app.personality.router import router as personality_router
 from app.whatsapp.router import router as whatsapp_router
 from app.approvals.router import router as approvals_router
 from app.activity.router import router as activity_router
+from app.response_studio.router import router as response_studio_router
 from app.core.config import settings
 from app.core.security import verify_owner_token
 
@@ -66,6 +67,7 @@ app.include_router(personality_router)
 app.include_router(whatsapp_router)
 app.include_router(approvals_router)
 app.include_router(activity_router)
+app.include_router(response_studio_router)
 
 
 @app.get("/health")
