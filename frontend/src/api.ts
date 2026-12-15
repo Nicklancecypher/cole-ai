@@ -1,4 +1,4 @@
-﻿
+
 const configuredApiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim()
 
 if (import.meta.env.PROD && !configuredApiBaseUrl) {
@@ -311,6 +311,60 @@ export const api = {
       token,
     ),
 
+  createDraft: (token: string, data: DraftCreate) =>
+    request<DraftResponse>("/response-studio/drafts", token, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  drafts: (token: string, query: DraftListQuery) => {
+    const params = new URLSearchParams({
+      limit: String(query.limit),
+      offset: String(query.offset),
+    })
+
+    if (query.status && query.status !== "all") {
+      params.set("status", query.status)
+    }
+
+    if (query.contact_id) {
+      params.set("contact_id", query.contact_id)
+    }
+
+    return request<DraftListResponse>(
+      `/response-studio/drafts?${params.toString()}`,
+      token,
+    )
+  },
+
+  draft: (token: string, draftId: string) =>
+    request<DraftResponse>(
+      `/response-studio/drafts/${encodeURIComponent(draftId)}`,
+      token,
+    ),
+
+  updateDraft: (token: string, draftId: string, draftText: string) =>
+    request<DraftResponse>(
+      `/response-studio/drafts/${encodeURIComponent(draftId)}`,
+      token,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ draft_text: draftText }),
+      },
+    ),
+
+  archiveDraft: (token: string, draftId: string) =>
+    request<DraftResponse>(
+      `/response-studio/drafts/${encodeURIComponent(draftId)}/archive`,
+      token,
+      { method: "POST" },
+    ),
+
+  draftAudit: (token: string, draftId: string) =>
+    request<DraftAuditResponse>(
+      `/response-studio/drafts/${encodeURIComponent(draftId)}/audit`,
+      token,
+    ),
   assessPriority: (
     token: string,
     data: PriorityAssessmentRequest,
@@ -325,6 +379,99 @@ export const api = {
     ),
 }
 
+
+export type PersonalityType =
+  | "architect"
+  | "companion"
+  | "community"
+  | "negotiator"
+  | "banter"
+  | "chaos"
+  | "gatekeeper"
+
+export type ResponseIntent =
+  | "inform"
+  | "advise"
+  | "question"
+  | "challenge"
+  | "acknowledge"
+  | "decline"
+
+export type ResponseSensitivity =
+  | "normal"
+  | "personal"
+  | "legal"
+  | "financial"
+  | "safety"
+  | "security"
+
+export type DraftStatus = "draft" | "review_required" | "archived"
+
+export interface DraftCreate {
+  contact_id: string
+  personality: PersonalityType
+  intent: ResponseIntent
+  sensitivity: ResponseSensitivity
+  objective: string
+  owner_instruction: string | null
+}
+
+export interface DraftResponse {
+  draft_id: string
+  contact_id: string
+  contact_name: string
+  personality: PersonalityType
+  intent: ResponseIntent
+  sensitivity: ResponseSensitivity
+  objective: string
+  owner_instruction: string | null
+  draft_text: string
+  status: DraftStatus
+  relationship: string
+  owner_verified: boolean
+  owner_review_required: boolean
+  generation_method: string
+  policy_version: string
+  content_hash: string
+  revision: number
+  created_at: string
+  updated_at: string
+  archived_at: string | null
+  automatic_response_allowed: false
+  execution_authorized: false
+}
+
+export interface DraftListResponse {
+  drafts: DraftResponse[]
+  total: number
+}
+
+export interface DraftEventResponse {
+  event_id: string
+  draft_id: string | null
+  event_type: string
+  actor: string
+  occurred_at: string
+  revision: number | null
+  content_hash: string | null
+  character_count: number | null
+  metadata: Record<string, unknown>
+  execution_authorized: false
+}
+
+export interface DraftAuditResponse {
+  draft_id: string
+  events: DraftEventResponse[]
+  total: number
+  execution_authorized: false
+}
+
+export interface DraftListQuery {
+  status?: DraftStatus | "all"
+  contact_id?: string
+  limit: number
+  offset: number
+}
 export type PriorityLevel = "p0" | "p1" | "p2" | "p3"
 
 export type SensitivityLevel =

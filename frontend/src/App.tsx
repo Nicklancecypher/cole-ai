@@ -32,13 +32,14 @@ import ApprovalCentre from "./ApprovalCentre"
 import ContactCentre from "./ContactCentre"
 import PriorityCentre from "./PriorityCentre"
 import ActivityAuditCentre from "./ActivityAuditCentre"
+import ResponseStudio from "./ResponseStudio"
 
 type DashboardData = {
   approvals: ApprovalListResponse
   contacts: Contact[]
 }
 
-type ActiveSection = "overview" | "approvals" | "contacts" | "priorities" | "activity"
+type ActiveSection = "overview" | "approvals" | "contacts" | "priorities" | "response_studio" | "activity"
 
 function App() {
   const [token, setToken] = useState("")
@@ -150,6 +151,7 @@ function App() {
     approvals: "Approval Centre",
     contacts: "Contact Centre",
     priorities: "Priority Centre",
+    response_studio: "Response Studio",
     activity: "Activity & Audit Centre",
   }
 
@@ -266,10 +268,14 @@ function App() {
             <Activity size={18} />
             Priority Centre
           </button>
-          <div className="nav-item muted">
+          <button
+            className={`nav-item ${activeSection === "response_studio" ? "active" : ""}`}
+            onClick={() => setActiveSection("response_studio")}
+            type="button"
+          >
             <MessageSquare size={18} />
-            Response Studio <span>M07</span>
-          </div>
+            Response Studio
+          </button>
           <button
             className={`nav-item ${activeSection === "activity" ? "active" : ""}`}
             onClick={() => setActiveSection("activity")}
@@ -500,6 +506,8 @@ function App() {
             />
           ) : activeSection === "priorities" ? (
             <PriorityCentre token={token} />
+          ) : activeSection === "response_studio" ? (
+            <ResponseStudio token={token} />
           ) : (
             <ActivityAuditCentre token={token} />
           )}
