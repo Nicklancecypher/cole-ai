@@ -1,4 +1,4 @@
-﻿import pytest
+import pytest
 from pydantic import SecretStr, ValidationError
 
 from app.core.config import Settings
@@ -94,3 +94,35 @@ def test_production_does_not_fall_back_to_local_cors_origins():
 def test_invalid_environment_is_rejected():
     with pytest.raises(ValidationError):
         build_settings(environment="staging")
+
+
+@pytest.mark.parametrize(
+    "cors_origins",
+    [
+        "*",
+        "https://*.example.com",
+    ],
+)
+def test_production_rejects_wildcard_cors_origins(cors_origins):
+    with pytest.raises(ValidationError):
+        build_settings(
+            environment="production",
+            cors_origins=cors_origins,
+            allowed_hosts="api.example.com",
+        )
+
+
+@pytest.mark.parametrize(
+    "allowed_hosts",
+    [
+        "*",
+        "*.example.com",
+    ],
+)
+def test_production_rejects_wildcard_allowed_hosts(allowed_hosts):
+    with pytest.raises(ValidationError):
+        build_settings(
+            environment="production",
+            cors_origins="https://cole.example.com",
+            allowed_hosts=allowed_hosts,
+        )

@@ -1,5 +1,5 @@
-﻿
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react"
+
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import {
   Activity,
   ArrowUpRight,
@@ -21,7 +21,8 @@ import {
 
 import {
   api,
-  ApiError,
+  setApiSessionGeneration,
+  setUnauthorizedHandler,
   type ApprovalListResponse,
   type Contact,
   type HealthResponse,
@@ -56,7 +57,28 @@ function App() {
   const [activeSection, setActiveSection] =
     useState<ActiveSection>("overview")
 
+  const activeTokenRef = useRef("")
+  const sessionGenerationRef = useRef(0)
+
+  const invalidateSession = useCallback((message = "") => {
+    sessionGenerationRef.current += 1
+    setApiSessionGeneration(sessionGenerationRef.current)
+    activeTokenRef.current = ""
+
+    setAuthenticated(false)
+    setToken("")
+    setDashboard(null)
+    setDashboardError("")
+    setLoading(false)
+    setLastUpdated(null)
+    setLoginToken("")
+    setLoginError(message)
+    setActiveSection("overview")
+  }, [])
+
   const loadDashboard = useCallback(async (ownerToken: string) => {
+    const requestGeneration = sessionGenerationRef.current
+
     setLoading(true)
     setDashboardError("")
 
@@ -66,25 +88,32 @@ function App() {
         api.contacts(ownerToken),
       ])
 
+      if (
+        sessionGenerationRef.current !== requestGeneration ||
+        activeTokenRef.current !== ownerToken
+      ) {
+        return
+      }
+
       setDashboard({ approvals, contacts })
       setLastUpdated(new Date())
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
-        setAuthenticated(false)
-        setToken("")
-        setDashboard(null)
-        setDashboardError(
-          "Your owner session is no longer valid. Please sign in again.",
-        )
-      } else {
-        setDashboardError(
-          error instanceof Error
-            ? error.message
-            : "Unable to load dashboard data.",
-        )
+      if (
+        sessionGenerationRef.current !== requestGeneration ||
+        activeTokenRef.current !== ownerToken
+      ) {
+        return
       }
+
+      setDashboardError(
+        error instanceof Error
+          ? error.message
+          : "Unable to load dashboard data.",
+      )
     } finally {
-      setLoading(false)
+      if (sessionGenerationRef.current === requestGeneration) {
+        setLoading(false)
+      }
     }
   }, [])
 
@@ -104,6 +133,22 @@ function App() {
     }
   }, [])
 
+  useEffect(() => {
+    return setUnauthorizedHandler((rejectedToken, requestGeneration) => {
+      if (
+        !rejectedToken ||
+        requestGeneration !== sessionGenerationRef.current ||
+        activeTokenRef.current !== rejectedToken
+      ) {
+        return
+      }
+
+      invalidateSession(
+        "Your owner session is no longer valid. Please sign in again.",
+      )
+    })
+  }, [invalidateSession])
+
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setLoginError("")
@@ -119,9 +164,19 @@ function App() {
 
     try {
       await api.verifyOwner(candidate)
+
+      sessionGenerationRef.current += 1
+      setApiSessionGeneration(sessionGenerationRef.current)
+      activeTokenRef.current = candidate
+
       setToken(candidate)
       setAuthenticated(true)
       setLoginToken("")
+      setDashboard(null)
+      setDashboardError("")
+      setLastUpdated(null)
+      setActiveSection("overview")
+
       void loadDashboard(candidate)
     } catch (error) {
       setLoginError(
@@ -133,12 +188,7 @@ function App() {
   }
 
   function handleLogout() {
-    setAuthenticated(false)
-    setToken("")
-    setDashboard(null)
-    setLoginToken("")
-    setLoginError("")
-    setActiveSection("overview")
+    invalidateSession()
   }
 
   const pendingApprovals =

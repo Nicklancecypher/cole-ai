@@ -1,4 +1,4 @@
-﻿from pathlib import Path
+from pathlib import Path
 
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -66,6 +66,16 @@ class Settings(BaseSettings):
             if not self.parsed_allowed_hosts:
                 raise ValueError(
                     "COLE_ALLOWED_HOSTS must be configured in production."
+                )
+
+            if any("*" in origin for origin in self.parsed_cors_origins):
+                raise ValueError(
+                    "COLE_CORS_ORIGINS must not contain wildcard origins."
+                )
+
+            if any("*" in host for host in self.parsed_allowed_hosts):
+                raise ValueError(
+                    "COLE_ALLOWED_HOSTS must not contain wildcard hosts."
                 )
 
         return self

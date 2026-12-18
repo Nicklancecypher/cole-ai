@@ -133,11 +133,37 @@ export class ApiError extends Error {
   }
 }
 
+type UnauthorizedHandler = (
+  rejectedToken: string,
+  requestGeneration: number,
+) => void
+
+let unauthorizedHandler: UnauthorizedHandler | null = null
+let apiSessionGeneration = 0
+
+export function setApiSessionGeneration(generation: number): void {
+  apiSessionGeneration = generation
+}
+
+export function setUnauthorizedHandler(
+  handler: UnauthorizedHandler,
+): () => void {
+  unauthorizedHandler = handler
+
+  return () => {
+    if (unauthorizedHandler === handler) {
+      unauthorizedHandler = null
+    }
+  }
+}
+
 async function request<T>(
   path: string,
   token?: string,
   options: RequestInit = {},
+  requestConfig: { notifyUnauthorized?: boolean } = {},
 ): Promise<T> {
+  const requestGeneration = apiSessionGeneration
   const headers = new Headers(options.headers)
 
   if (options.body !== undefined) {
@@ -175,6 +201,14 @@ async function request<T>(
       // Keep the HTTP status message if the response is not JSON.
     }
 
+    if (
+      response.status === 401 &&
+      token &&
+      requestConfig.notifyUnauthorized !== false
+    ) {
+      unauthorizedHandler?.(token, requestGeneration)
+    }
+
     throw new ApiError(message, response.status)
   }
 
@@ -185,7 +219,12 @@ export const api = {
   health: () => request<HealthResponse>("/health"),
 
   verifyOwner: (token: string) =>
-    request<OwnerVerificationResponse>("/owner/verify", token),
+    request<OwnerVerificationResponse>(
+      "/owner/verify",
+      token,
+      {},
+      { notifyUnauthorized: false },
+    ),
 
   approvals: async (token: string): Promise<ApprovalListResponse> => {
     const pageSize = 200
