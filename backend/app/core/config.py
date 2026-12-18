@@ -17,6 +17,7 @@ class Settings(BaseSettings):
 
     owner_api_token: SecretStr
     database_path: Path = BACKEND_DIR / "data" / "cole_ai.db"
+    database_url: SecretStr | None = None
 
     environment: str = "development"
     cors_origins: str = ""

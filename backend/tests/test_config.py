@@ -44,3 +44,36 @@ def test_settings_requires_owner_token(monkeypatch):
 
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+def test_settings_database_url_is_optional():
+    configured = build_settings("a" * 32)
+
+    assert configured.database_url is None
+
+
+def test_settings_accepts_database_url_as_secret():
+    configured = build_settings("a" * 32)
+
+    configured = Settings(
+        _env_file=None,
+        owner_api_token=SecretStr("a" * 32),
+        database_url=SecretStr(
+            "postgresql+psycopg://user:password@localhost/cole_ai"
+        ),
+    )
+
+    assert configured.database_url.get_secret_value().startswith(
+        "postgresql+psycopg://"
+    )
+
+
+def test_settings_database_url_is_masked():
+    configured = Settings(
+        _env_file=None,
+        owner_api_token=SecretStr("a" * 32),
+        database_url=SecretStr(
+            "postgresql+psycopg://user:password@localhost/cole_ai"
+        ),
+    )
+
+    assert "password" not in str(configured.database_url)
