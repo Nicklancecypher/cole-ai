@@ -77,3 +77,30 @@ def test_settings_database_url_is_masked():
     )
 
     assert "password" not in str(configured.database_url)
+
+
+def test_settings_loads_database_path_from_environment(monkeypatch, tmp_path):
+    database_path = tmp_path / "configured" / "cole_ai.db"
+
+    monkeypatch.setenv("COLE_DATABASE_PATH", str(database_path))
+
+    configured = Settings(
+        _env_file=None,
+        owner_api_token=SecretStr("a" * 32),
+    )
+
+    assert configured.database_path == database_path
+
+
+def test_settings_loads_database_url_from_environment(monkeypatch):
+    database_url = "postgresql://user:password@localhost/cole_ai"
+
+    monkeypatch.setenv("COLE_DATABASE_URL", database_url)
+
+    configured = Settings(
+        _env_file=None,
+        owner_api_token=SecretStr("a" * 32),
+    )
+
+    assert configured.database_url.get_secret_value() == database_url
+    assert "password" not in str(configured.database_url)

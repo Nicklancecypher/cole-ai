@@ -1,9 +1,9 @@
-﻿import sqlite3
+import sqlite3
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import create_engine, event
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Engine, URL
 
 
 SQLITE_TIMEOUT_SECONDS = 10
@@ -60,6 +60,28 @@ def normalize_database_url(database_url: str) -> str:
     return normalized
 
 
+def get_configured_database_url() -> str:
+    """
+    Resolve the database URL from current application settings.
+
+    SQLite remains the default. An explicitly configured database URL
+    takes precedence over the local SQLite database path.
+    """
+
+    from app.core.config import settings
+
+    if settings.database_url is not None:
+        configured_url = settings.database_url.get_secret_value()
+        return normalize_database_url(configured_url)
+
+    sqlite_url = URL.create(
+        drivername="sqlite+pysqlite",
+        database=str(settings.database_path),
+    )
+
+    return sqlite_url.render_as_string(hide_password=False)
+
+
 def create_database_engine(
     database_url: str,
     **engine_options: Any,
@@ -102,3 +124,21 @@ def create_database_engine(
         return engine
 
     return create_engine(normalized_url, **options)
+
+
+def create_configured_database_engine(
+    **engine_options: Any,
+) -> Engine:
+    """
+    Create an engine using the current application database settings.
+
+    Engine creation does not explicitly open a database connection.
+    The caller is responsible for disposing of the returned engine.
+    """
+
+    database_url = get_configured_database_url()
+
+    return create_database_engine(
+        database_url,
+        **engine_options,
+    )
