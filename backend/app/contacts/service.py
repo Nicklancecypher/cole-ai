@@ -1,5 +1,4 @@
-
-import sqlite3
+from sqlalchemy.exc import IntegrityError
 
 from app.contacts import repository
 from app.contacts.schemas import (
@@ -7,6 +6,7 @@ from app.contacts.schemas import (
     ContactDecisionResponse,
     ContactResponse,
 )
+from app.core.database import is_unique_constraint_violation
 from app.intelligence.relationships import Contact, evaluate_relationship
 
 
@@ -24,8 +24,8 @@ def register_contact(data: ContactCreate) -> ContactResponse:
             display_name=data.display_name,
             phone_number=data.phone_number,
         )
-    except sqlite3.IntegrityError as exc:
-        if exc.sqlite_errorname == "SQLITE_CONSTRAINT_UNIQUE":
+    except IntegrityError as exc:
+        if is_unique_constraint_violation(exc):
             raise DuplicateContactError from exc
 
         raise
@@ -41,7 +41,10 @@ def retrieve_contact(contact_id: str) -> ContactResponse:
 
     return ContactResponse(**row)
 
-def retrieve_contact_by_phone_number(phone_number: str) -> ContactResponse | None:
+
+def retrieve_contact_by_phone_number(
+    phone_number: str,
+) -> ContactResponse | None:
     row = repository.get_contact_by_phone_number(phone_number)
 
     if row is None:

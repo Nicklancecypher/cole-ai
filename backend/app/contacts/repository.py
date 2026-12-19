@@ -1,84 +1,107 @@
-﻿
-import sqlite3
 import uuid
 from datetime import datetime, timezone
 
-from app.core.config import settings
-from app.core.database import get_database_connection
+from sqlalchemy import text
+
+from app.core.database import database_transaction
 
 
-def get_connection() -> sqlite3.Connection:
-    connection = get_database_connection(settings.database_path)
-
-    connection.execute(
-        """
-        CREATE TABLE IF NOT EXISTS contacts (
-            contact_id TEXT PRIMARY KEY,
-            display_name TEXT NOT NULL,
-            phone_number TEXT NOT NULL UNIQUE,
-            relationship TEXT NOT NULL,
-            owner_verified INTEGER NOT NULL DEFAULT 0,
-            created_at TEXT NOT NULL
-        )
-        """
+_CREATE_CONTACTS_TABLE = text(
+    """
+    CREATE TABLE IF NOT EXISTS contacts (
+        contact_id TEXT PRIMARY KEY,
+        display_name TEXT NOT NULL,
+        phone_number TEXT NOT NULL UNIQUE,
+        relationship TEXT NOT NULL,
+        owner_verified BOOLEAN NOT NULL DEFAULT FALSE,
+        created_at TEXT NOT NULL
     )
-    connection.commit()
+    """
+)
 
-    return connection
+
+def _ensure_table(connection) -> None:
+    connection.execute(_CREATE_CONTACTS_TABLE)
+
+
+def _contact_to_dict(row) -> dict | None:
+    if row is None:
+        return None
+
+    contact = dict(row)
+    contact["owner_verified"] = bool(contact["owner_verified"])
+    return contact
 
 
 def create_contact(display_name: str, phone_number: str) -> dict:
     contact_id = str(uuid.uuid4())
     created_at = datetime.now(timezone.utc).isoformat()
 
-    connection = get_connection()
+    with database_transaction() as connection:
+        _ensure_table(connection)
 
-    try:
         connection.execute(
-            """
-            INSERT INTO contacts (
-                contact_id,
-                display_name,
-                phone_number,
-                relationship,
-                owner_verified,
-                created_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (
-                contact_id,
-                display_name,
-                phone_number,
-                "new_contact",
-                0,
-                created_at,
+            text(
+                """
+                INSERT INTO contacts (
+                    contact_id,
+                    display_name,
+                    phone_number,
+                    relationship,
+                    owner_verified,
+                    created_at
+                )
+                VALUES (
+                    :contact_id,
+                    :display_name,
+                    :phone_number,
+                    :relationship,
+                    :owner_verified,
+                    :created_at
+                )
+                """
             ),
+            {
+                "contact_id": contact_id,
+                "display_name": display_name,
+                "phone_number": phone_number,
+                "relationship": "new_contact",
+                "owner_verified": False,
+                "created_at": created_at,
+            },
         )
-        connection.commit()
 
         row = connection.execute(
-            "SELECT * FROM contacts WHERE contact_id = ?",
-            (contact_id,),
-        ).fetchone()
+            text(
+                """
+                SELECT *
+                FROM contacts
+                WHERE contact_id = :contact_id
+                """
+            ),
+            {"contact_id": contact_id},
+        ).mappings().first()
 
-        return dict(row)
-    finally:
-        connection.close()
+        return _contact_to_dict(row)
 
 
 def get_contact(contact_id: str) -> dict | None:
-    connection = get_connection()
+    with database_transaction() as connection:
+        _ensure_table(connection)
 
-    try:
         row = connection.execute(
-            "SELECT * FROM contacts WHERE contact_id = ?",
-            (contact_id,),
-        ).fetchone()
+            text(
+                """
+                SELECT *
+                FROM contacts
+                WHERE contact_id = :contact_id
+                """
+            ),
+            {"contact_id": contact_id},
+        ).mappings().first()
 
-        return dict(row) if row else None
-    finally:
-        connection.close()
+        return _contact_to_dict(row)
+
 
 def get_contact_by_phone_number(phone_number: str) -> dict | None:
     normalized_number = "".join(
@@ -86,60 +109,78 @@ def get_contact_by_phone_number(phone_number: str) -> dict | None:
         if character.isdigit()
     )
 
-    connection = get_connection()
+    with database_transaction() as connection:
+        _ensure_table(connection)
 
-    try:
         row = connection.execute(
-            """
-            SELECT * FROM contacts
-            WHERE REPLACE(phone_number, '+', '') = ?
-            """,
-            (normalized_number,),
-        ).fetchone()
+            text(
+                """
+                SELECT *
+                FROM contacts
+                WHERE REPLACE(phone_number, '+', '') = :phone_number
+                """
+            ),
+            {"phone_number": normalized_number},
+        ).mappings().first()
 
-        return dict(row) if row else None
-    finally:
-        connection.close()
+        return _contact_to_dict(row)
 
 
 def list_contacts() -> list[dict]:
-    connection = get_connection()
+    with database_transaction() as connection:
+        _ensure_table(connection)
 
-    try:
         rows = connection.execute(
-            "SELECT * FROM contacts ORDER BY created_at DESC"
-        ).fetchall()
+            text(
+                """
+                SELECT *
+                FROM contacts
+                ORDER BY created_at DESC
+                """
+            )
+        ).mappings().all()
 
-        return [dict(row) for row in rows]
-    finally:
-        connection.close()
+        return [
+            _contact_to_dict(row)
+            for row in rows
+        ]
 
 
 def classify_contact(
     contact_id: str,
     relationship: str,
 ) -> dict | None:
-    connection = get_connection()
+    with database_transaction() as connection:
+        _ensure_table(connection)
 
-    try:
-        cursor = connection.execute(
-            """
-            UPDATE contacts
-            SET relationship = ?, owner_verified = 1
-            WHERE contact_id = ?
-            """,
-            (relationship, contact_id),
+        result = connection.execute(
+            text(
+                """
+                UPDATE contacts
+                SET relationship = :relationship,
+                    owner_verified = :owner_verified
+                WHERE contact_id = :contact_id
+                """
+            ),
+            {
+                "relationship": relationship,
+                "owner_verified": True,
+                "contact_id": contact_id,
+            },
         )
-        connection.commit()
 
-        if cursor.rowcount == 0:
+        if result.rowcount == 0:
             return None
 
         row = connection.execute(
-            "SELECT * FROM contacts WHERE contact_id = ?",
-            (contact_id,),
-        ).fetchone()
+            text(
+                """
+                SELECT *
+                FROM contacts
+                WHERE contact_id = :contact_id
+                """
+            ),
+            {"contact_id": contact_id},
+        ).mappings().first()
 
-        return dict(row)
-    finally:
-        connection.close()
+        return _contact_to_dict(row)
