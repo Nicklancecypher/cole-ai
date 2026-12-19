@@ -1,43 +1,68 @@
-﻿
-import sqlite3
 from datetime import datetime, timezone
 
-from app.core.config import settings
-from app.core.database import get_database_connection
+from sqlalchemy import text
+
+from app.core.database import (
+    database_connection,
+    database_transaction,
+)
 
 
-def get_connection() -> sqlite3.Connection:
-    connection = get_database_connection(settings.database_path)
-
-    connection.execute(
-        """
-        CREATE TABLE IF NOT EXISTS whatsapp_message_events (
-            message_id TEXT PRIMARY KEY,
-            sender_id TEXT NOT NULL,
-            timestamp TEXT NOT NULL,
-            message_type TEXT NOT NULL,
-            phone_number_id TEXT,
-            contact_id TEXT,
-            contact_matched INTEGER NOT NULL,
-            relationship TEXT NOT NULL,
-            engagement_allowed INTEGER NOT NULL,
-            relationship_automatic_response_allowed INTEGER NOT NULL,
-            owner_review_required INTEGER NOT NULL,
-            outbound_execution_authorized INTEGER NOT NULL DEFAULT 0,
-            processing_outcome TEXT NOT NULL CHECK (
-                processing_outcome IN (
-                    'accepted',
-                    'review_required',
-                    'engagement_blocked'
-                )
-            ),
-            created_at TEXT NOT NULL
-        )
-        """
+_CREATE_WHATSAPP_EVENTS_TABLE = text(
+    """
+    CREATE TABLE IF NOT EXISTS whatsapp_message_events (
+        message_id TEXT PRIMARY KEY,
+        sender_id TEXT NOT NULL,
+        timestamp TEXT NOT NULL,
+        message_type TEXT NOT NULL,
+        phone_number_id TEXT,
+        contact_id TEXT,
+        contact_matched BOOLEAN NOT NULL,
+        relationship TEXT NOT NULL,
+        engagement_allowed BOOLEAN NOT NULL,
+        relationship_automatic_response_allowed BOOLEAN NOT NULL,
+        owner_review_required BOOLEAN NOT NULL,
+        outbound_execution_authorized BOOLEAN NOT NULL DEFAULT FALSE,
+        processing_outcome TEXT NOT NULL CHECK (
+            processing_outcome IN (
+                'accepted',
+                'review_required',
+                'engagement_blocked'
+            )
+        ),
+        created_at TEXT NOT NULL
     )
+    """
+)
 
-    connection.commit()
-    return connection
+
+def _ensure_table(connection) -> None:
+    connection.execute(_CREATE_WHATSAPP_EVENTS_TABLE)
+
+
+def ensure_table_exists() -> None:
+    """Ensure the WhatsApp event table exists in the shared database."""
+
+    with database_transaction() as connection:
+        _ensure_table(connection)
+
+
+def _event_to_dict(row) -> dict | None:
+    if row is None:
+        return None
+
+    event = dict(row)
+
+    for field in (
+        "contact_matched",
+        "engagement_allowed",
+        "relationship_automatic_response_allowed",
+        "owner_review_required",
+        "outbound_execution_authorized",
+    ):
+        event[field] = bool(event[field])
+
+    return event
 
 
 def create_message_event(
@@ -55,85 +80,102 @@ def create_message_event(
     owner_review_required: bool,
     outbound_execution_authorized: bool,
     processing_outcome: str,
+    created_at: str | None = None,
 ) -> bool:
     """
     Persist an incoming WhatsApp event.
 
     Returns True when a new event is inserted.
     Returns False when the message ID already exists.
+
+    Incoming event persistence never authorizes outbound execution.
     """
+
     if outbound_execution_authorized:
         raise ValueError(
             "WhatsApp message events cannot authorize outbound execution."
         )
 
-    created_at = datetime.now(timezone.utc).isoformat()
-    connection = get_connection()
+    created_at = created_at or datetime.now(timezone.utc).isoformat()
 
-    try:
-        cursor = connection.execute(
-            """
-            INSERT INTO whatsapp_message_events (
-                message_id,
-                sender_id,
-                timestamp,
-                message_type,
-                phone_number_id,
-                contact_id,
-                contact_matched,
-                relationship,
-                engagement_allowed,
-                relationship_automatic_response_allowed,
-                owner_review_required,
-                outbound_execution_authorized,
-                processing_outcome,
-                created_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(message_id) DO NOTHING
-            """,
-            (
-                message_id,
-                sender_id,
-                timestamp,
-                message_type,
-                phone_number_id,
-                contact_id,
-                int(contact_matched),
-                relationship,
-                int(engagement_allowed),
-                int(relationship_automatic_response_allowed),
-                int(owner_review_required),
-                int(outbound_execution_authorized),
-                processing_outcome,
-                created_at,
+    with database_transaction() as connection:
+        _ensure_table(connection)
+
+        result = connection.execute(
+            text(
+                """
+                INSERT INTO whatsapp_message_events (
+                    message_id,
+                    sender_id,
+                    "timestamp",
+                    message_type,
+                    phone_number_id,
+                    contact_id,
+                    contact_matched,
+                    relationship,
+                    engagement_allowed,
+                    relationship_automatic_response_allowed,
+                    owner_review_required,
+                    outbound_execution_authorized,
+                    processing_outcome,
+                    created_at
+                )
+                VALUES (
+                    :message_id,
+                    :sender_id,
+                    :timestamp,
+                    :message_type,
+                    :phone_number_id,
+                    :contact_id,
+                    :contact_matched,
+                    :relationship,
+                    :engagement_allowed,
+                    :relationship_automatic_response_allowed,
+                    :owner_review_required,
+                    :outbound_execution_authorized,
+                    :processing_outcome,
+                    :created_at
+                )
+                ON CONFLICT(message_id) DO NOTHING
+                """
             ),
+            {
+                "message_id": message_id,
+                "sender_id": sender_id,
+                "timestamp": timestamp,
+                "message_type": message_type,
+                "phone_number_id": phone_number_id,
+                "contact_id": contact_id,
+                "contact_matched": contact_matched,
+                "relationship": relationship,
+                "engagement_allowed": engagement_allowed,
+                "relationship_automatic_response_allowed": (
+                    relationship_automatic_response_allowed
+                ),
+                "owner_review_required": owner_review_required,
+                "outbound_execution_authorized": False,
+                "processing_outcome": processing_outcome,
+                "created_at": created_at,
+            },
         )
 
-        connection.commit()
-        return cursor.rowcount == 1
-
-    except Exception:
-        connection.rollback()
-        raise
-
-    finally:
-        connection.close()
-
+        return result.rowcount == 1
 
 def get_message_event(message_id: str) -> dict | None:
-    connection = get_connection()
+    # Ensure the table exists before opening the read connection.
+    with database_transaction() as connection:
+        _ensure_table(connection)
 
-    try:
+    with database_connection() as connection:
         row = connection.execute(
-            """
-            SELECT * FROM whatsapp_message_events
-            WHERE message_id = ?
-            """,
-            (message_id,),
-        ).fetchone()
+            text(
+                """
+                SELECT *
+                FROM whatsapp_message_events
+                WHERE message_id = :message_id
+                """
+            ),
+            {"message_id": message_id},
+        ).mappings().first()
 
-        return dict(row) if row else None
-
-    finally:
-        connection.close()
+        return _event_to_dict(row)

@@ -1,4 +1,4 @@
-﻿import json
+import json
 
 import pytest
 from fastapi.testclient import TestClient
@@ -27,50 +27,24 @@ def seed_whatsapp_event(
     sender_id="private-sender-id-001",
     outcome="review_required",
 ):
-    connection = whatsapp_repository.get_connection()
+    inserted = whatsapp_repository.create_message_event(
+        message_id=message_id,
+        sender_id=sender_id,
+        timestamp="2026-12-10T05:00:00+00:00",
+        message_type="text",
+        phone_number_id="private-phone-number-id",
+        contact_id=None,
+        contact_matched=False,
+        relationship="unknown",
+        engagement_allowed=False,
+        relationship_automatic_response_allowed=False,
+        owner_review_required=True,
+        outbound_execution_authorized=False,
+        processing_outcome=outcome,
+        created_at="2026-12-10T05:01:00+00:00",
+    )
 
-    try:
-        connection.execute(
-            """
-            INSERT INTO whatsapp_message_events (
-                message_id,
-                sender_id,
-                timestamp,
-                message_type,
-                phone_number_id,
-                contact_id,
-                contact_matched,
-                relationship,
-                engagement_allowed,
-                relationship_automatic_response_allowed,
-                owner_review_required,
-                outbound_execution_authorized,
-                processing_outcome,
-                created_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                message_id,
-                sender_id,
-                "2026-12-10T05:00:00+00:00",
-                "text",
-                "private-phone-number-id",
-                None,
-                0,
-                "unknown",
-                0,
-                0,
-                1,
-                0,
-                outcome,
-                "2026-12-10T05:01:00+00:00",
-            ),
-        )
-        connection.commit()
-    finally:
-        connection.close()
-
+    assert inserted is True
 
 def test_activity_requires_owner_authentication(client):
     response = client.get("/activity")

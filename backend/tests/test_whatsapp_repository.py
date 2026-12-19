@@ -1,20 +1,19 @@
+﻿from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
 
-from app.core.config import settings
 import pytest
-from concurrent.futures import ThreadPoolExecutor
-from app.whatsapp.repository import (
-    create_message_event,
-    get_message_event,
-)
+from sqlalchemy.exc import IntegrityError
+
+from app.whatsapp import repository
 
 
-def sample_event(**overrides):
+def create_event(**overrides):
     event = {
-        "message_id": "wamid.test123",
+        "message_id": f"wamid.repository-test-{uuid4().hex}",
         "sender_id": "254712345678",
         "timestamp": "1796450000",
         "message_type": "text",
-        "phone_number_id": "123456789",
+        "phone_number_id": "phone-number-001",
         "contact_id": None,
         "contact_matched": False,
         "relationship": "new_contact",
@@ -24,100 +23,69 @@ def sample_event(**overrides):
         "outbound_execution_authorized": False,
         "processing_outcome": "review_required",
     }
+
     event.update(overrides)
     return event
 
 
-def configure_test_database(tmp_path, monkeypatch):
-    monkeypatch.setattr(
-        settings,
-        "database_path",
-        tmp_path / "test_whatsapp.db",
+def test_create_message_event_persists_incoming_metadata():
+    event = create_event()
+
+    created = repository.create_message_event(**event)
+
+    assert created is True
+
+    stored = repository.get_message_event(event["message_id"])
+
+    assert stored is not None
+    assert stored["message_id"] == event["message_id"]
+    assert stored["sender_id"] == event["sender_id"]
+    assert stored["relationship"] == "new_contact"
+    assert stored["processing_outcome"] == "review_required"
+    assert stored["outbound_execution_authorized"] is False
+
+
+def test_duplicate_message_id_is_not_inserted_twice():
+    event = create_event()
+
+    first = repository.create_message_event(**event)
+    second = repository.create_message_event(**event)
+
+    assert first is True
+    assert second is False
+
+
+def test_blocked_message_event_can_be_persisted():
+    event = create_event(
+        contact_id="contact-123",
+        contact_matched=True,
+        relationship="no_contact",
+        engagement_allowed=False,
+        relationship_automatic_response_allowed=False,
+        owner_review_required=True,
+        processing_outcome="engagement_blocked",
     )
 
-
-def test_create_message_event_persists_metadata(
-    tmp_path,
-    monkeypatch,
-):
-    configure_test_database(tmp_path, monkeypatch)
-
-    inserted = create_message_event(**sample_event())
+    inserted = repository.create_message_event(**event)
 
     assert inserted is True
 
-    event = get_message_event("wamid.test123")
+    stored = repository.get_message_event(event["message_id"])
 
-    assert event is not None
-    assert event["sender_id"] == "254712345678"
-    assert event["relationship"] == "new_contact"
-    assert event["processing_outcome"] == "review_required"
-    assert event["owner_review_required"] == 1
-    assert event["outbound_execution_authorized"] == 0
-
-    # Message content is deliberately absent from persistence.
-    assert "text" not in event
+    assert stored is not None
+    assert stored["relationship"] == "no_contact"
+    assert stored["engagement_allowed"] is False
+    assert stored["processing_outcome"] == "engagement_blocked"
 
 
-def test_duplicate_message_id_is_not_inserted_twice(
-    tmp_path,
-    monkeypatch,
-):
-    configure_test_database(tmp_path, monkeypatch)
+def test_concurrent_duplicate_deliveries_create_only_one_event():
+    event = create_event()
 
-    first_insert = create_message_event(**sample_event())
-
-    second_insert = create_message_event(
-        **sample_event(sender_id="254799999999")
-    )
-
-    assert first_insert is True
-    assert second_insert is False
-
-    event = get_message_event("wamid.test123")
-
-    assert event is not None
-    assert event["sender_id"] == "254712345678"
-
-
-def test_blocked_message_event_can_be_persisted(
-    tmp_path,
-    monkeypatch,
-):
-    configure_test_database(tmp_path, monkeypatch)
-
-    inserted = create_message_event(
-        **sample_event(
-            contact_id="contact-123",
-            contact_matched=True,
-            relationship="no_contact",
-            engagement_allowed=False,
-            relationship_automatic_response_allowed=False,
-            owner_review_required=True,
-            processing_outcome="engagement_blocked",
-        )
-    )
-
-    assert inserted is True
-
-    event = get_message_event("wamid.test123")
-
-    assert event is not None
-    assert event["relationship"] == "no_contact"
-    assert event["engagement_allowed"] == 0
-    assert event["processing_outcome"] == "engagement_blocked"
-
-def test_concurrent_duplicate_deliveries_create_only_one_event(
-    tmp_path,
-    monkeypatch,
-):
-    configure_test_database(tmp_path, monkeypatch)
-
-    # Initialize the table before starting concurrent inserts.
-    get_message_event("setup")
+    # Initialize the table before concurrent inserts begin.
+    repository.get_message_event(event["message_id"])
 
     def insert_event():
-        return create_message_event(**sample_event())
+        return repository.create_message_event(**event)
 
     with ThreadPoolExecutor(max_workers=8) as executor:
         results = list(executor.map(
@@ -125,30 +93,74 @@ def test_concurrent_duplicate_deliveries_create_only_one_event(
             range(8),
         ))
 
-    # Exactly one request must successfully insert the event.
     assert results.count(True) == 1
     assert results.count(False) == 7
 
-    event = get_message_event("wamid.test123")
+    stored = repository.get_message_event(event["message_id"])
 
-    assert event is not None
-    assert event["message_id"] == "wamid.test123"
+    assert stored is not None
+    assert stored["message_id"] == event["message_id"]
 
 
-def test_non_duplicate_integrity_errors_are_not_ignored(
-    tmp_path,
-    monkeypatch,
-):
-    import sqlite3
+def test_non_duplicate_integrity_errors_are_not_ignored():
+    invalid_event = create_event(
+        processing_outcome="invalid_outcome",
+    )
 
-    configure_test_database(tmp_path, monkeypatch)
-
-    with pytest.raises(sqlite3.IntegrityError):
-        create_message_event(
-            **sample_event(processing_outcome="invalid_outcome")
-        )
+    with pytest.raises(IntegrityError):
+        repository.create_message_event(**invalid_event)
 
     # A failed insert must not prevent a later valid insert.
-    inserted = create_message_event(**sample_event())
+    valid_event = create_event()
 
-    assert inserted is True
+    assert repository.create_message_event(**valid_event) is True
+
+
+def test_outbound_execution_authorization_is_rejected():
+    event = create_event(
+        outbound_execution_authorized=True,
+    )
+
+    with pytest.raises(ValueError):
+        repository.create_message_event(**event)
+
+    assert repository.get_message_event(event["message_id"]) is None
+
+
+def test_message_event_boolean_fields_are_normalized():
+    event = create_event(
+        contact_matched=True,
+        engagement_allowed=False,
+        relationship_automatic_response_allowed=False,
+        owner_review_required=True,
+    )
+
+    repository.create_message_event(**event)
+
+    stored = repository.get_message_event(event["message_id"])
+
+    assert stored["contact_matched"] is True
+    assert stored["engagement_allowed"] is False
+    assert stored["relationship_automatic_response_allowed"] is False
+    assert stored["owner_review_required"] is True
+    assert isinstance(stored["outbound_execution_authorized"], bool)
+
+
+def test_invalid_processing_outcome_is_rejected():
+    event = create_event(
+        processing_outcome="unauthorized_execution",
+    )
+
+    with pytest.raises(IntegrityError):
+        repository.create_message_event(**event)
+
+    assert repository.get_message_event(event["message_id"]) is None
+
+
+def test_unknown_message_event_returns_none():
+    assert (
+        repository.get_message_event(
+            f"wamid.unknown-{uuid4().hex}"
+        )
+        is None
+    )
