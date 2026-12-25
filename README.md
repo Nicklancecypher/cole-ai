@@ -4,6 +4,7 @@ Personal Communication Intelligence System.
 
 ## Vision
 
+
 COLE AI is an owner-controlled personal communication intelligence platform designed to understand communication context, prioritize incoming messages, support decision-making, and assist with appropriate responses.
 
 Its operating philosophy:
